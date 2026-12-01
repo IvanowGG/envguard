@@ -1,0 +1,90 @@
+import pytest
+
+from envguard.checker import check
+from envguard.dotenv import parse
+from envguard.schema import SchemaError, parse_schema
+from envguard.validators import validate
+
+
+@pytest.mark.parametrize(
+    ("value", "opts", "fragment"),
+    [
+        ("a,b,c", {}, None),
+        ("", {}, None),
+        ("1, 2, 3", {"item_type": "int", "max": 5}, None),
+        ("1,9", {"item_type": "int", "max": 5}, "item 2 ('9'): must be <= 5"),
+        ("info;debug", {"item_type": "enum", "choices": ["info", "debug"], "separator": ";"}, None),
+        ("a,,b", {}, "empty item"),
+        ("a", {"min_items": 2}, "at least 2 item(s)"),
+        ("a,b,c", {"max_items": 2}, "at most 2 item(s)"),
+        ("https://a.io,ftp://b", {"item_type": "url", "schemes": ["https"]}, "item 2"),
+    ],
+)
+def test_list_validator(value, opts, fragment):
+    reason = validate("list", value, opts)
+    if fragment is None:
+        assert reason is None
+    else:
+        assert reason is not None
+        assert fragment in reason
+
+
+def test_list_schema_and_check():
+    schema = parse_schema(
+        '[vars.ALLOWED_HOSTS]\ntype = "list"\nitem_type = "str"\nmin_items = 1\n'
+        '[vars.WORKER_PORTS]\ntype = "list"\nitem_type = "port"\nrequired = false\n'
+    )
+    assert check(parse("ALLOWED_HOSTS=a.com,b.com\nWORKER_PORTS=8001,8002\n"), schema).ok()
+    report = check(parse("ALLOWED_HOSTS=a.com\nWORKER_PORTS=8001,99999\n"), schema)
+    assert [i.key for i in report.errors] == ["WORKER_PORTS"]
+
+
+@pytest.mark.parametrize(
+    ("text", "fragment"),
+    [
+        ('[vars.A]\ntype = "list"\nitem_type = "list"\n', "invalid item_type"),
+        ('[vars.A]\ntype = "list"\nitem_type = "enum"\n', "non-empty 'choices'"),
+        ('[vars.A]\ntype = "list"\nseparator = 1\n', "separator must be a string"),
+        ('[vars.A]\nrequired_if = "x"\n', "required_if"),
+    ],
+)
+def test_schema_errors_for_new_options(text, fragment):
+    with pytest.raises(SchemaError, match=fragment):
+        parse_schema(text)
+
+
+SCHEMA = parse_schema(
+    """
+[vars.APP_ENV]
+type = "enum"
+choices = ["development", "production"]
+
+[vars.TLS]
+type = "bool"
+required = false
+
+[vars.SENTRY_DSN]
+type = "url"
+required = false
+required_if = { APP_ENV = "production" }
+
+[vars.TLS_CERT]
+required = false
+required_if = { TLS = true }
+"""
+)
+
+
+def test_required_if_triggers_only_when_condition_matches():
+    assert check(parse("APP_ENV=development\n"), SCHEMA).ok()
+
+    report = check(parse("APP_ENV=production\n"), SCHEMA)
+    assert [(i.code, i.key) for i in report.errors] == [("missing", "SENTRY_DSN")]
+    assert "because APP_ENV=production" in report.errors[0].message
+
+    # Booleans compare by meaning: "yes" satisfies TLS = true.
+    report = check(parse("APP_ENV=development\nTLS=yes\nTLS_CERT=\n"), SCHEMA)
+    assert [(i.code, i.key) for i in report.errors] == [("empty", "TLS_CERT")]
+    assert "because TLS=true" in report.errors[0].message
+
+    assert check(parse("APP_ENV=development\nTLS=off\n"), SCHEMA).ok()
