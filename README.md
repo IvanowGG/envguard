@@ -31,6 +31,7 @@ about to be committed, and keeps `.env` and `.env.example` in sync.
 - **`envguard scan`** spots likely leaked secrets: AWS, GitHub, GitLab, Slack, Stripe, Google,
   OpenAI-style and SendGrid keys, private key blocks, JWTs, URLs with embedded passwords, and
   high-entropy strings
+- Ready-to-use **GitHub Action** and **SARIF** output, so findings show up as code scanning alerts
 - Colored terminal output or `--json` for CI; meaningful exit codes (`0` ok, `1` failed, `2` usage error)
 - A dependency-free `.env` parser: `export` prefixes, single/double quotes, escapes, multi-line values, inline comments,
   and `${VAR}` / `${VAR:-default}` interpolation (undefined references are reported)
@@ -56,7 +57,7 @@ From a release wheel (download `envguard-<version>-py3-none-any.whl` from the
 [releases page](https://github.com/OWNER/envguard/releases)):
 
 ```bash
-pipx install ./envguard-1.1.0-py3-none-any.whl
+pipx install ./envguard-1.2.0-py3-none-any.whl
 ```
 
 From source:
@@ -98,7 +99,7 @@ OK .env.example: 7 checked, 0 error(s), 0 warning(s)
 
 Options: `--schema/-s PATH` (default `env.schema.toml`), `--strict` (warnings fail too),
 `--no-secrets` (skip the secret scan), `--no-interpolate` (keep `${VAR}` literally), `--os-env` (validate the current process environment,
-handy as a container entrypoint check), `--json`.
+handy as a container entrypoint check), `--json`, `--sarif FILE`.
 
 ### JSON output for CI
 
@@ -268,12 +269,38 @@ secret = true                # expected to hold a secret: masked in output, skip
 Booleans accept `true/false`, `1/0`, `yes/no`, `on/off` (any case), also in `required_if`. Unknown options and types are
 rejected, so typos in the schema are caught too.
 
+### GitHub Action
+
+```yaml
+jobs:
+  envguard:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write        # only needed for the SARIF upload
+    steps:
+      - uses: actions/checkout@v5
+      - uses: OWNER/envguard@v1.2.0
+        with:
+          env-file: .env.example     # default
+          schema: env.schema.toml    # default
+          strict: "true"
+          sarif: envguard.sarif      # optional
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: envguard.sarif
+```
+
+With `sarif` set (or `envguard check --sarif FILE` on the command line), findings are written as
+SARIF 2.1.0 and appear as code scanning alerts on the exact `.env` line.
+
 ### pre-commit
 
 ```yaml
 repos:
   - repo: https://github.com/OWNER/envguard
-    rev: v1.1.0
+    rev: v1.2.0
     hooks:
       - id: envguard-scan            # block committing env files with real secrets
       - id: envguard-check-example   # keep .env.example valid against the schema
@@ -314,6 +341,8 @@ src/envguard/
   example.py     .env.example rendering for `example`
   diff.py        key comparison for `diff`
   output.py      Rich rendering
+  sarif.py       SARIF 2.1.0 export for code scanning
+action.yml       composite GitHub Action
 tests/           pytest suite (unit + CLI end-to-end)
 examples/        sample schema and env files used in this README
 ```
@@ -323,7 +352,7 @@ examples/        sample schema and env files used in this README
 - [x] Variable interpolation (`${OTHER_VAR}`) in values (v1.1.0)
 - [x] Cross-variable rules with `required_if` (v1.1.0)
 - [x] `list` type with a separator and item type (v1.1.0)
-- [ ] SARIF output for GitHub code scanning
+- [x] SARIF output for GitHub code scanning (v1.2.0)
 - [ ] Publish to PyPI
 
 ## License
