@@ -70,7 +70,9 @@ def detect(key: str, value: str) -> SecretFinding | None:
     if re.search(r"://[^/\s:@]+:[^/\s@]+@", value):
         return SecretFinding(key, "URL contains embedded credentials")
     compact = value.strip()
-    if len(compact) >= MIN_ENTROPY_LENGTH and " " not in compact:
+    # URLs are naturally high-entropy; credentials inside them are caught above.
+    is_url = "://" in compact
+    if len(compact) >= MIN_ENTROPY_LENGTH and " " not in compact and not is_url:
         entropy = shannon_entropy(compact)
         if entropy >= ENTROPY_THRESHOLD:
             return SecretFinding(key, f"high-entropy value ({entropy:.1f} bits/char)")

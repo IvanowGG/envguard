@@ -35,6 +35,8 @@ def test_detects_secrets(key, value, fragment):
         ("TOKEN", ""),
         ("LOG_LEVEL", "info"),
         ("DATABASE_URL", "postgres://db:5432/app"),
+        ("DATABASE_URL", "postgres://db.internal:5432/orders_prod"),
+        ("WEBHOOK", "https://hooks.example.com/services/build-status"),
         ("GREETING", "hello world this is a long sentence"),
         ("PATH_LIKE", "/usr/local/share/application"),
     ],
