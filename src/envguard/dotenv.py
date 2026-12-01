@@ -1,0 +1,167 @@
+"""A small, dependency-free parser for ``.env`` files.
+
+Supported syntax:
+
+* ``KEY=value`` pairs, optionally prefixed with ``export``
+* blank lines and ``#`` comments (full-line and trailing, for unquoted values)
+* single-quoted values (taken literally)
+* double-quoted values with ``\\n``, ``\\t``, ``\\"`` and ``\\\\`` escapes, which may span lines
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.\-]*$")
+_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "\\": "\\", "$": "$"}
+
+
+class DotenvError(ValueError):
+    """Raised when a ``.env`` file cannot be parsed."""
+
+    def __init__(self, message: str, line: int, path: str | None = None) -> None:
+        self.line = line
+        self.path = path
+        where = f"{path}:{line}" if path else f"line {line}"
+        super().__init__(f"{where}: {message}")
+
+
+@dataclass(frozen=True, slots=True)
+class Entry:
+    """A single ``KEY=value`` assignment and where it was found."""
+
+    key: str
+    value: str
+    line: int
+
+
+@dataclass(slots=True)
+class EnvFile:
+    """The parsed contents of a ``.env`` file."""
+
+    entries: list[Entry]
+    path: str | None = None
+
+    def as_dict(self) -> dict[str, str]:
+        """Return the values as a dict; later duplicates win, like most loaders."""
+        return {e.key: e.value for e in self.entries}
+
+    def keys(self) -> list[str]:
+        seen: dict[str, None] = {}
+        for e in self.entries:
+            seen.setdefault(e.key, None)
+        return list(seen)
+
+    def duplicates(self) -> dict[str, list[int]]:
+        """Map each key defined more than once to the lines defining it."""
+        lines: dict[str, list[int]] = {}
+        for e in self.entries:
+            lines.setdefault(e.key, []).append(e.line)
+        return {k: v for k, v in lines.items() if len(v) > 1}
+
+    def line_of(self, key: str) -> int | None:
+        for e in reversed(self.entries):
+            if e.key == key:
+                return e.line
+        return None
+
+
+def _parse_double_quoted(text: str, start: int, line: int, path: str | None) -> tuple[str, int]:
+    """Parse a double-quoted string beginning after the opening quote.
+
+    Returns the decoded value and the index just past the closing quote.
+    """
+    out: list[str] = []
+    i = start
+    while i < len(text):
+        ch = text[i]
+        if ch == "\\" and i + 1 < len(text):
+            nxt = text[i + 1]
+            out.append(_ESCAPES.get(nxt, "\\" + nxt))
+            i += 2
+            continue
+        if ch == '"':
+            return "".join(out), i + 1
+        out.append(ch)
+        i += 1
+    raise DotenvError("unterminated double-quoted value", line, path)
+
+
+def parse(text: str, path: str | None = None) -> EnvFile:
+    """Parse ``.env`` text into an :class:`EnvFile`."""
+    entries: list[Entry] = []
+    # Normalise newlines so offsets and line numbers are consistent.
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    if text.startswith("﻿"):
+        text = text[1:]
+
+    pos = 0
+    line_no = 1
+    length = len(text)
+    while pos < length:
+        end = text.find("\n", pos)
+        if end == -1:
+            end = length
+        raw = text[pos:end]
+        stripped = raw.strip()
+        start_line = line_no
+
+        if not stripped or stripped.startswith("#"):
+            pos = end + 1
+            line_no += 1
+            continue
+
+        if stripped.startswith("export ") or stripped.startswith("export\t"):
+            stripped = stripped[len("export") :].lstrip()
+
+        if "=" not in stripped:
+            raise DotenvError(f"expected KEY=value, got {stripped!r}", start_line, path)
+
+        key, _, rest = stripped.partition("=")
+        key = key.strip()
+        if not _KEY_RE.match(key):
+            raise DotenvError(f"invalid key {key!r}", start_line, path)
+
+        rest = rest.lstrip()
+        if rest.startswith('"'):
+            # A double-quoted value may span multiple physical lines.
+            offset_in_text = pos + raw.index("=") + 1
+            offset_in_text = text.index('"', offset_in_text) + 1
+            value, after = _parse_double_quoted(text, offset_in_text, start_line, path)
+            tail_end = text.find("\n", after)
+            if tail_end == -1:
+                tail_end = length
+            tail = text[after:tail_end].strip()
+            if tail and not tail.startswith("#"):
+                raise DotenvError(f"unexpected text after quoted value: {tail!r}", start_line, path)
+            line_no += text.count("\n", pos, tail_end)
+            pos = tail_end + 1
+            line_no += 1
+            entries.append(Entry(key, value, start_line))
+            continue
+
+        if rest.startswith("'"):
+            close = rest.find("'", 1)
+            if close == -1:
+                raise DotenvError("unterminated single-quoted value", start_line, path)
+            value = rest[1:close]
+            tail = rest[close + 1 :].strip()
+            if tail and not tail.startswith("#"):
+                raise DotenvError(f"unexpected text after quoted value: {tail!r}", start_line, path)
+        else:
+            # Unquoted: a '#' preceded by whitespace starts a comment.
+            value = re.split(r"\s+#", rest, maxsplit=1)[0].strip()
+
+        entries.append(Entry(key, value, start_line))
+        pos = end + 1
+        line_no += 1
+
+    return EnvFile(entries, path)
+
+
+def load(path: str | Path) -> EnvFile:
+    """Read and parse a ``.env`` file from disk."""
+    p = Path(path)
+    return parse(p.read_text(encoding="utf-8"), str(p))
