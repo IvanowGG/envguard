@@ -46,3 +46,24 @@ jobs:
           envguard --version
           envguard check .env.example
           envguard example -o -
+
+  action:
+    name: GitHub Action (dogfood)
+    needs: lint
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./
+        with:
+          env-file: examples/.env.example
+          schema: examples/env.schema.toml
+          strict: "true"
+          sarif: envguard.sarif
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: envguard.sarif
+          category: envguard
