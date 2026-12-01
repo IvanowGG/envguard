@@ -22,8 +22,8 @@ about to be committed, and keeps `.env` and `.env.example` in sync.
 ## Features
 
 - **`envguard check`** validates a `.env` file (or `--os-env`) against `env.schema.toml`
-  - types: `str`, `int`, `float`, `bool`, `url`, `email`, `enum`, `regex`, `port`
-  - constraints: `required`, `default`, `min`/`max`, `min_length`/`max_length`, `choices`, `schemes`, `pattern`
+  - types: `str`, `int`, `float`, `bool`, `url`, `email`, `enum`, `regex`, `port`, `list`
+  - constraints: `required`, `required_if`, `default`, `min`/`max`, `min_length`/`max_length`, `choices`, `schemes`, `pattern`, `min_items`/`max_items`
   - reports missing, empty, invalid, undeclared and duplicate keys with line numbers
 - **`envguard init`** infers a starter schema from an existing `.env`
 - **`envguard example`** generates a documented `.env.example` from the schema
@@ -32,7 +32,8 @@ about to be committed, and keeps `.env` and `.env.example` in sync.
   OpenAI-style and SendGrid keys, private key blocks, JWTs, URLs with embedded passwords, and
   high-entropy strings
 - Colored terminal output or `--json` for CI; meaningful exit codes (`0` ok, `1` failed, `2` usage error)
-- A dependency-free `.env` parser: `export` prefixes, single/double quotes, escapes, multi-line values, inline comments
+- A dependency-free `.env` parser: `export` prefixes, single/double quotes, escapes, multi-line values, inline comments,
+  and `${VAR}` / `${VAR:-default}` interpolation (undefined references are reported)
 - Ready-made [pre-commit](https://pre-commit.com) hooks
 
 ## Quick start
@@ -55,7 +56,7 @@ From a release wheel (download `envguard-<version>-py3-none-any.whl` from the
 [releases page](https://github.com/OWNER/envguard/releases)):
 
 ```bash
-pipx install ./envguard-1.0.0-py3-none-any.whl
+pipx install ./envguard-1.1.0-py3-none-any.whl
 ```
 
 From source:
@@ -96,7 +97,7 @@ OK .env.example: 7 checked, 0 error(s), 0 warning(s)
 ```
 
 Options: `--schema/-s PATH` (default `env.schema.toml`), `--strict` (warnings fail too),
-`--no-secrets` (skip the secret scan), `--os-env` (validate the current process environment,
+`--no-secrets` (skip the secret scan), `--no-interpolate` (keep `${VAR}` literally), `--os-env` (validate the current process environment,
 handy as a container entrypoint check), `--json`.
 
 ### JSON output for CI
@@ -172,6 +173,22 @@ out of sync: 2 missing, 1 extra, 5 shared (5 with different values)
 
 Add `--values` to list the shared keys whose values differ (values themselves are never printed).
 
+### Lists, conditional requirements and interpolation
+
+With the schema in [`examples/advanced`](examples/advanced) (a `list` of ports, a `SENTRY_DSN`
+that is `required_if = { APP_ENV = "production" }`, and a `DATABASE_URL` built from `${DB_HOST}`):
+
+```console
+$ envguard check production.env
+production.env
+line  level    key           code           message
+   3  warning  DATABASE_URL  undefined-ref  references undefined ${DB_NAME} (expanded to empty)
+   5  error    WORKER_PORTS  invalid        item 3 ('80000'): port must be between 1 and 65535, got 80000
+   -  error    SENTRY_DSN    missing        required variable is missing because APP_ENV=production (Error reporting)
+
+FAIL production.env: 5 checked, 2 error(s), 1 warning(s)
+```
+
 ### Scan for leaked secrets
 
 ```console
@@ -217,6 +234,16 @@ required = false
 type = "regex"
 pattern = "v\\d+\\.\\d+\\.\\d+"
 
+[vars.ALLOWED_HOSTS]
+type = "list"                # comma-separated by default
+item_type = "str"            # items can be any scalar type, with its options
+min_items = 1
+
+[vars.SENTRY_DSN]
+type = "url"
+required = false
+required_if = { APP_ENV = "production" }   # required only in production
+
 [vars.SECRET_KEY]
 min_length = 32
 secret = true                # expected to hold a secret: masked in output, skipped by the scan
@@ -234,8 +261,11 @@ secret = true                # expected to hold a secret: masked in output, skip
 | `choices`, `case_sensitive` | `enum` | Allowed values |
 | `schemes` | `url` | Allowed URL schemes |
 | `pattern` | `regex` | Python regular expression the whole value must match |
+| `required_if` | all | Table of `VAR = value` conditions; when all match, the variable becomes required |
+| `item_type`, `separator` | `list` | Type of each item (default `str`) and separator (default `,`) |
+| `min_items`, `max_items` | `list` | Number of items allowed; item options such as `choices` or `max` also apply |
 
-Booleans accept `true/false`, `1/0`, `yes/no`, `on/off` (any case). Unknown options and types are
+Booleans accept `true/false`, `1/0`, `yes/no`, `on/off` (any case), also in `required_if`. Unknown options and types are
 rejected, so typos in the schema are caught too.
 
 ### pre-commit
@@ -243,7 +273,7 @@ rejected, so typos in the schema are caught too.
 ```yaml
 repos:
   - repo: https://github.com/OWNER/envguard
-    rev: v1.0.0
+    rev: v1.1.0
     hooks:
       - id: envguard-scan            # block committing env files with real secrets
       - id: envguard-check-example   # keep .env.example valid against the schema
@@ -256,6 +286,8 @@ repos:
 | ![check ok](docs/screenshots/check-ok.png) | ![diff](docs/screenshots/diff.png) |
 | **Secret scan** | **Generated `.env.example`** |
 | ![scan](docs/screenshots/scan.png) | ![example](docs/screenshots/example.png) |
+| **Lists, `required_if` and `${VAR}`** | |
+| ![advanced](docs/screenshots/advanced.png) | |
 
 ## Development
 
@@ -288,9 +320,9 @@ examples/        sample schema and env files used in this README
 
 ## Roadmap
 
-- [ ] Variable interpolation (`${OTHER_VAR}`) in values
-- [ ] Cross-variable rules (e.g. `TLS_CERT` required when `TLS=true`)
-- [ ] `list` type with a separator and item type
+- [x] Variable interpolation (`${OTHER_VAR}`) in values (v1.1.0)
+- [x] Cross-variable rules with `required_if` (v1.1.0)
+- [x] `list` type with a separator and item type (v1.1.0)
 - [ ] SARIF output for GitHub code scanning
 - [ ] Publish to PyPI
 
