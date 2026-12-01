@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Annotated
 
@@ -32,8 +33,11 @@ app = typer.Typer(
     rich_markup_mode="rich",
 )
 
-console = Console(highlight=False)
-err_console = Console(stderr=True, highlight=False)
+# Rich falls back to the legacy Win32 console API when output is piped on Windows,
+# which drops colors even with FORCE_COLOR set; ANSI is the right choice for pipes.
+_PIPED = not sys.stdout.isatty()
+console = Console(highlight=False, legacy_windows=False if _PIPED else None)
+err_console = Console(stderr=True, highlight=False, legacy_windows=False if _PIPED else None)
 
 JsonOpt = Annotated[bool, typer.Option("--json", help="Emit machine-readable JSON.")]
 
