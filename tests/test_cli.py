@@ -144,3 +144,14 @@ def test_no_args_shows_help():
     result = runner.invoke(app, [])
     assert "check" in result.output
     assert "diff" in result.output
+
+
+def test_example_command(project):
+    result = runner.invoke(app, ["example", "-o", "-"])
+    assert result.exit_code == 0
+    assert "APP_ENV=development" in result.output
+
+    assert runner.invoke(app, ["example"]).exit_code == 2  # .env.example exists
+    result = runner.invoke(app, ["example", "--force", "-o", "generated.env"])
+    assert result.exit_code == 0
+    assert "Wrote generated.env with 7 variable(s)" in result.output

@@ -14,9 +14,10 @@ from envguard import __version__
 from envguard.checker import check, scan
 from envguard.diff import diff as diff_envs
 from envguard.dotenv import DotenvError, Entry, EnvFile, load
+from envguard.example import render_example
 from envguard.infer import generate_schema
 from envguard.output import render_diff, render_report, render_scan
-from envguard.schema import SchemaError, load_schema
+from envguard.schema import Schema, SchemaError, load_schema
 
 # Exit codes
 EXIT_OK = 0
@@ -73,6 +74,26 @@ def _load_env(path: Path) -> EnvFile:
         raise _fail(str(exc)) from None
 
 
+def _load_schema(path: Path) -> Schema:
+    try:
+        return load_schema(path)
+    except FileNotFoundError:
+        raise _fail(f"schema not found: {path} (create one with `envguard init`)") from None
+    except SchemaError as exc:
+        raise _fail(f"invalid schema: {exc}") from None
+
+
+def _write_output(text: str, output: Path, force: bool) -> bool:
+    """Write ``text`` to ``output`` ('-' means stdout). Returns True if a file was written."""
+    if str(output) == "-":
+        print(text, end="")
+        return False
+    if output.exists() and not force:
+        raise _fail(f"{output} already exists (use --force to overwrite)")
+    output.write_text(text, encoding="utf-8")
+    return True
+
+
 def _os_env() -> EnvFile:
     entries = [Entry(k, v, 0) for k, v in sorted(os.environ.items())]
     return EnvFile(entries, path="<environment>")
@@ -99,13 +120,7 @@ def check_cmd(
     as_json: JsonOpt = False,
 ) -> None:
     """Validate an env file against a schema. Exits 1 when validation fails."""
-    try:
-        schema = load_schema(schema_path)
-    except FileNotFoundError:
-        raise _fail(f"schema not found: {schema_path} (create one with `envguard init`)") from None
-    except SchemaError as exc:
-        raise _fail(f"invalid schema: {exc}") from None
-
+    schema = _load_schema(schema_path)
     env = _os_env() if os_env else _load_env(env_file)
     if os_env:
         # Only the declared variables matter when looking at a whole process environment.
@@ -135,13 +150,26 @@ def init_cmd(
     """Write a starter schema inferred from an existing env file."""
     env = _load_env(env_file)
     text = generate_schema(env, with_defaults=defaults)
-    if str(output) == "-":
-        print(text, end="")
-        return
-    if output.exists() and not force:
-        raise _fail(f"{output} already exists (use --force to overwrite)")
-    output.write_text(text, encoding="utf-8")
-    console.print(f"[green]Wrote[/] {output} with {len(env.names())} variable(s)")
+    if _write_output(text, output, force):
+        console.print(f"[green]Wrote[/] {output} with {len(env.names())} variable(s)")
+
+
+@app.command("example")
+def example_cmd(
+    schema_path: Annotated[
+        Path, typer.Option("--schema", "-s", help="Schema file to document.")
+    ] = Path("env.schema.toml"),
+    output: Annotated[
+        Path, typer.Option("--output", "-o", help="Where to write it ('-' for stdout).")
+    ] = Path(".env.example"),
+    force: Annotated[
+        bool, typer.Option("--force", "-f", help="Overwrite an existing file.")
+    ] = False,
+) -> None:
+    """Generate a documented .env.example from the schema."""
+    schema = _load_schema(schema_path)
+    if _write_output(render_example(schema), output, force):
+        console.print(f"[green]Wrote[/] {output} with {len(schema.vars)} variable(s)")
 
 
 @app.command("diff")
