@@ -1,0 +1,50 @@
+name: envguard
+description: Validate .env files against a typed schema and catch leaked secrets.
+author: Ivailo Ivanov
+branding:
+  icon: shield
+  color: green
+
+inputs:
+  env-file:
+    description: The env file to validate.
+    required: false
+    default: .env.example
+  schema:
+    description: Path to env.schema.toml.
+    required: false
+    default: env.schema.toml
+  strict:
+    description: Treat warnings as errors ("true" or "false").
+    required: false
+    default: "false"
+  sarif:
+    description: Optional path for a SARIF report (upload it with github/codeql-action/upload-sarif).
+    required: false
+    default: ""
+  python-version:
+    description: Python version used to run envguard.
+    required: false
+    default: "3.13"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v6
+      with:
+        python-version: ${{ inputs.python-version }}
+    - name: Install envguard
+      shell: bash
+      run: python -m pip install --quiet "$GITHUB_ACTION_PATH"
+    - name: Run envguard check
+      shell: bash
+      env:
+        ENVGUARD_FILE: ${{ inputs.env-file }}
+        ENVGUARD_SCHEMA: ${{ inputs.schema }}
+        ENVGUARD_STRICT: ${{ inputs.strict }}
+        ENVGUARD_SARIF: ${{ inputs.sarif }}
+      run: |
+        args=(check "$ENVGUARD_FILE" --schema "$ENVGUARD_SCHEMA")
+        if [ "$ENVGUARD_STRICT" = "true" ]; then args+=(--strict); fi
+        if [ -n "$ENVGUARD_SARIF" ]; then args+=(--sarif "$ENVGUARD_SARIF"); fi
+        envguard "${args[@]}"
