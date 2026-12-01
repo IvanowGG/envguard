@@ -76,6 +76,18 @@ def check(env: EnvFile, schema: Schema, *, scan_secrets: bool = True) -> Report:
             )
         )
 
+    for key, names in env.unresolved.items():
+        refs = ", ".join("${" + n + "}" for n in names)
+        report.issues.append(
+            Issue(
+                Level.WARNING,
+                "undefined-ref",
+                key,
+                f"references undefined {refs} (expanded to empty)",
+                env.line_of(key),
+            )
+        )
+
     for name, spec in schema.vars.items():
         line = env.line_of(name)
         trigger = _required_trigger(spec, values)

@@ -69,9 +69,9 @@ def _fail(message: str) -> typer.Exit:
     return typer.Exit(EXIT_USAGE)
 
 
-def _load_env(path: Path) -> EnvFile:
+def _load_env(path: Path, interpolate: bool = True) -> EnvFile:
     try:
-        return load(path)
+        return load(path, interpolate=interpolate)
     except FileNotFoundError:
         raise _fail(f"env file not found: {path}") from None
     except DotenvError as exc:
@@ -121,11 +121,14 @@ def check_cmd(
     no_secrets: Annotated[
         bool, typer.Option("--no-secrets", help="Skip the leaked-secret scan.")
     ] = False,
+    no_interpolate: Annotated[
+        bool, typer.Option("--no-interpolate", help="Do not expand ${VAR} references.")
+    ] = False,
     as_json: JsonOpt = False,
 ) -> None:
     """Validate an env file against a schema. Exits 1 when validation fails."""
     schema = _load_schema(schema_path)
-    env = _os_env() if os_env else _load_env(env_file)
+    env = _os_env() if os_env else _load_env(env_file, not no_interpolate)
     if os_env:
         # Only the declared variables matter when looking at a whole process environment.
         env = EnvFile([e for e in env.entries if e.key in schema], env.path)
