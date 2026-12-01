@@ -1,0 +1,15 @@
+- id: envguard-scan
+  name: envguard scan
+  description: Block commits of env files that contain likely secrets.
+  entry: envguard scan
+  language: python
+  files: (^|/)\.env(\.[^/]*)?$|\.env$
+
+- id: envguard-check-example
+  name: envguard check .env.example
+  description: Validate the committed .env.example against env.schema.toml.
+  entry: envguard check --no-secrets
+  language: python
+  args: [.env.example]
+  pass_filenames: false
+  files: (^|/)(env\.schema\.toml|\.env\.example)$
