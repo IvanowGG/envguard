@@ -1,11 +1,18 @@
-# envguard
+<div align="center">
+
+# 🛡️ envguard
+
+**Validate `.env` files against a typed schema, so wrong or missing config fails early instead of at runtime.**
 
 [![CI](https://github.com/OWNER/envguard/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/envguard/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/OWNER/envguard)](https://github.com/OWNER/envguard/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Python](https://img.shields.io/badge/python-3.11%2B-blue)
+![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
+![Typer](https://img.shields.io/badge/CLI-Typer%20%2B%20Rich-009485)
 
-**Validate `.env` files against a typed schema, so wrong or missing config fails early instead of at runtime.**
+<img src="docs/screenshots/check.png" alt="envguard check reporting invalid, unknown and missing variables" width="760">
+
+</div>
 
 `envguard` reads a small `env.schema.toml` that describes every environment variable your app
 expects (its type, whether it is required, allowed values, ranges) and checks `.env` files, or the
@@ -27,6 +34,14 @@ about to be committed, and keeps `.env` and `.env.example` in sync.
 - Colored terminal output or `--json` for CI; meaningful exit codes (`0` ok, `1` failed, `2` usage error)
 - A dependency-free `.env` parser: `export` prefixes, single/double quotes, escapes, multi-line values, inline comments
 - Ready-made [pre-commit](https://pre-commit.com) hooks
+
+## Quick start
+
+```bash
+pipx install git+https://github.com/OWNER/envguard.git
+envguard init .env            # infer env.schema.toml from your current .env, then tighten it
+envguard check                # validate .env against env.schema.toml (exit 1 on failure)
+```
 
 ## Install
 
@@ -233,6 +248,14 @@ repos:
       - id: envguard-scan            # block committing env files with real secrets
       - id: envguard-check-example   # keep .env.example valid against the schema
 ```
+
+## Screenshots
+
+| Validation passes | Diff against `.env.example` |
+| --- | --- |
+| ![check ok](docs/screenshots/check-ok.png) | ![diff](docs/screenshots/diff.png) |
+| **Secret scan** | **Generated `.env.example`** |
+| ![scan](docs/screenshots/scan.png) | ![example](docs/screenshots/example.png) |
 
 ## Development
 
