@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-01
+
+### Added
+
+- `envguard check` validates a `.env` file or the process environment (`--os-env`) against
+  `env.schema.toml`, with `--strict`, `--no-secrets` and `--json` options.
+- Schema types `str`, `int`, `float`, `bool`, `url`, `email`, `enum`, `regex` and `port`, with
+  `required`, `default`, `description`, `secret`, length, range, choices, scheme and pattern options.
+- Detection of missing, empty, invalid, undeclared (`allow_extra`) and duplicate keys, reported
+  with line numbers.
+- `envguard init` infers a starter schema from an existing `.env` file.
+- `envguard example` renders a documented `.env.example` from the schema.
+- `envguard diff` compares two env files for missing, extra and changed keys.
+- `envguard scan` flags likely leaked secrets using known token formats, embedded URL credentials
+  and Shannon entropy.
+- Dependency-free `.env` parser supporting `export`, quoting, escapes and multi-line values.
+- pre-commit hooks `envguard-scan` and `envguard-check-example`.
+- CI on Linux, Windows and macOS for Python 3.11 to 3.14, and a tag-triggered release workflow.
+
+[Unreleased]: https://github.com/OWNER/envguard/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/OWNER/envguard/releases/tag/v1.0.0
