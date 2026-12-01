@@ -100,3 +100,38 @@ def test_example_documents_list_and_required_if():
     text = render_example(schema)
     assert "# (list of url separated by ';', required)" in text
     assert "# (str, required if APP_ENV=production)" in text
+
+
+def test_interpolation_from_file_and_environment():
+    text = (
+        "HOST=db.local\n"
+        "PORT=5432\n"
+        'URL="postgres://${HOST}:${PORT}/app"\n'
+        "HOME_DIR=${USER_HOME}/data\n"
+        "LEVEL=${LOG_LEVEL:-info}\n"
+        "LITERAL='${HOST}'\n"
+        'ESCAPED="cost: \\$${PORT}"\n'
+        "MISSING=${NOPE}x\n"
+    )
+    env = parse(text, environ={"USER_HOME": "/home/me"})
+    values = env.as_dict()
+    assert values["URL"] == "postgres://db.local:5432/app"
+    assert values["HOME_DIR"] == "/home/me/data"
+    assert values["LEVEL"] == "info"
+    assert values["LITERAL"] == "${HOST}"
+    assert values["ESCAPED"] == "cost: $5432"
+    assert values["MISSING"] == "x"
+    assert env.unresolved == {"MISSING": ["NOPE"]}
+
+
+def test_interpolation_can_be_disabled():
+    env = parse("A=1\nB=${A}\n", interpolate=False)
+    assert env.as_dict()["B"] == "${A}"
+
+
+def test_undefined_reference_is_a_warning():
+    schema = parse_schema('[vars.URL]\ntype = "str"\n')
+    report = check(parse("URL=http://${UNSET_HOST_XYZ}/\n", environ={}), schema)
+    assert report.ok()
+    assert [(i.code, i.key, i.line) for i in report.warnings] == [("undefined-ref", "URL", 1)]
+    assert "${UNSET_HOST_XYZ}" in report.warnings[0].message

@@ -155,3 +155,27 @@ def test_example_command(project):
     result = runner.invoke(app, ["example", "--force", "-o", "generated.env"])
     assert result.exit_code == 0
     assert "Wrote generated.env with 7 variable(s)" in result.output
+
+
+def test_check_interpolation_flag(project):
+    (project / "ref.env").write_text(
+        (project / ".env")
+        .read_text("utf-8")
+        .replace(
+            "PORT=8000",
+            "APP_PORT=8000\nPORT=${APP_PORT}",
+        ),
+        "utf-8",
+    )
+    (project / "env.schema.toml").write_text(
+        (project / "env.schema.toml")
+        .read_text("utf-8")
+        .replace("allow_extra = false", "allow_extra = true"),
+        "utf-8",
+    )
+    assert runner.invoke(app, ["check", "ref.env", "--strict", "--no-secrets"]).exit_code == 1
+    result = runner.invoke(app, ["check", "ref.env", "--no-secrets"])
+    assert result.exit_code == 0, result.output
+    result = runner.invoke(app, ["check", "ref.env", "--no-interpolate", "--no-secrets"])
+    assert result.exit_code == 1
+    assert "expected a port" in result.output
