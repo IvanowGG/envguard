@@ -24,7 +24,7 @@ KNOWN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 
 _SENSITIVE_NAME = re.compile(r"(SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE|API_?KEY|CREDENTIAL)", re.I)
 _PLACEHOLDER = re.compile(
-    r"^(|changeme|change[-_]me|example|placeholder|xxx+|\*+|<[^>]*>|\$\{[^}]*\}|your[-_].*|todo)$",
+    r"^(|changeme|change[-_]me|example|placeholder|xxx+|\*+|<[^>]*>|\$\{[^}]*\}|your[-_].*|replace[-_]?me.*|todo)$",
     re.I,
 )
 
