@@ -35,6 +35,9 @@ def _placeholder(spec: VarSpec) -> str:
         return _format_default(spec.default)
     if spec.type == "enum":
         return str(spec.options["choices"][0])
+    if spec.type in {"int", "float"} and "min" in spec.options:
+        # Keep the placeholder inside the declared range.
+        return str(spec.options["min"])
     if spec.type == "url" and spec.options.get("schemes"):
         return f"{spec.options['schemes'][0]}://localhost"
     return _PLACEHOLDERS.get(spec.type, "")

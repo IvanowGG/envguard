@@ -17,6 +17,7 @@ def test_render_example_documents_each_variable():
     assert "PORT=8000" in text
     assert "DATABASE_URL=postgres://localhost" in text
     assert "# (int, range 1..32, optional)" in text
+    assert "WORKERS=1\n" in text  # placeholder respects min
     assert "SECRET_KEY=\n" in text
     assert "secret, never commit a real value" in text
 
