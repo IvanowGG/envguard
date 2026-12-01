@@ -39,9 +39,9 @@ def diff(left: EnvFile, right: EnvFile) -> EnvDiff:
     """Diff the key sets (and values) of two env files, preserving file order."""
     lvals, rvals = left.as_dict(), right.as_dict()
     result = EnvDiff(left=left.path or "left", right=right.path or "right")
-    result.missing = [k for k in right.keys() if k not in lvals]
-    result.extra = [k for k in left.keys() if k not in rvals]
-    shared = [k for k in left.keys() if k in rvals]
+    result.missing = [k for k in right.names() if k not in lvals]
+    result.extra = [k for k in left.names() if k not in rvals]
+    shared = [k for k in left.names() if k in rvals]
     result.common = len(shared)
     result.changed = [k for k in shared if lvals[k] != rvals[k]]
     return result

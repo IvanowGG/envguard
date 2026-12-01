@@ -103,11 +103,13 @@ def check(env: EnvFile, schema: Schema, *, scan_secrets: bool = True) -> Report:
                 reason = reason.replace(repr(value), repr(shown))
             report.issues.append(Issue(Level.ERROR, "invalid", name, reason, line))
 
-    for key in env.keys():
+    for key in env.names():
         if key in schema:
             continue
         level = Level.WARNING if schema.allow_extra else Level.ERROR
-        report.issues.append(Issue(level, "unknown", key, "not declared in schema", env.line_of(key)))
+        report.issues.append(
+            Issue(level, "unknown", key, "not declared in schema", env.line_of(key))
+        )
 
     if scan_secrets:
         report.issues.extend(scan(env, schema))
@@ -128,7 +130,5 @@ def scan(env: EnvFile, schema: Schema | None = None) -> list[Issue]:
             continue
         finding = secrets.detect(key, value)
         if finding:
-            issues.append(
-                Issue(Level.WARNING, "secret", key, finding.reason, env.line_of(key))
-            )
+            issues.append(Issue(Level.WARNING, "secret", key, finding.reason, env.line_of(key)))
     return issues

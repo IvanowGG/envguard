@@ -47,8 +47,13 @@ def _version_callback(value: bool) -> None:
 def main(
     version: Annotated[
         bool,
-        typer.Option("--version", "-V", callback=_version_callback, is_eager=True,
-                     help="Show the version and exit."),
+        typer.Option(
+            "--version",
+            "-V",
+            callback=_version_callback,
+            is_eager=True,
+            help="Show the version and exit.",
+        ),
     ] = False,
 ) -> None:
     """Validate .env files against a typed schema so bad config fails early."""
@@ -123,7 +128,9 @@ def init_cmd(
     defaults: Annotated[
         bool, typer.Option("--defaults", help="Record current non-secret values as defaults.")
     ] = False,
-    force: Annotated[bool, typer.Option("--force", "-f", help="Overwrite an existing schema.")] = False,
+    force: Annotated[
+        bool, typer.Option("--force", "-f", help="Overwrite an existing schema.")
+    ] = False,
 ) -> None:
     """Write a starter schema inferred from an existing env file."""
     env = _load_env(env_file)
@@ -134,7 +141,7 @@ def init_cmd(
     if output.exists() and not force:
         raise _fail(f"{output} already exists (use --force to overwrite)")
     output.write_text(text, encoding="utf-8")
-    console.print(f"[green]Wrote[/] {output} with {len(env.keys())} variable(s)")
+    console.print(f"[green]Wrote[/] {output} with {len(env.names())} variable(s)")
 
 
 @app.command("diff")

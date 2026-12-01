@@ -43,7 +43,7 @@ def test_duplicates_reported_and_last_wins():
     env = parse("A=1\nB=2\nA=3\n")
     assert env.as_dict()["A"] == "3"
     assert env.duplicates() == {"A": [1, 3]}
-    assert env.keys() == ["A", "B"]
+    assert env.names() == ["A", "B"]
 
 
 @pytest.mark.parametrize(

@@ -48,7 +48,8 @@ class EnvFile:
         """Return the values as a dict; later duplicates win, like most loaders."""
         return {e.key: e.value for e in self.entries}
 
-    def keys(self) -> list[str]:
+    def names(self) -> list[str]:
+        """Unique keys in first-seen order."""
         seen: dict[str, None] = {}
         for e in self.entries:
             seen.setdefault(e.key, None)

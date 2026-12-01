@@ -65,7 +65,7 @@ def generate_schema(env: EnvFile, *, with_defaults: bool = False) -> str:
         "[settings]",
         "allow_extra = true",
     ]
-    for key in env.keys():
+    for key in env.names():
         value = values[key]
         type_name = infer_type(key, value)
         is_secret = secrets.looks_sensitive_name(key) or secrets.detect(key, value) is not None
