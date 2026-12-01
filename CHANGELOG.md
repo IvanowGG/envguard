@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `undefined-ref` warnings for references to undefined variables, and `check --no-interpolate`.
 - `envguard example` documents list types and `required_if` conditions.
 
+### Fixed
+
+- Plain URLs (without embedded credentials) are no longer reported as high-entropy secrets.
+
 ## [1.0.0] - 2026-12-01
 
 ### Added
