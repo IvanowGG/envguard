@@ -75,10 +75,12 @@ def validate_port(value: str, opts: Mapping[str, Any]) -> str | None:
 
 def validate_url(value: str, opts: Mapping[str, Any]) -> str | None:
     parsed = urlparse(value.strip())
-    if not parsed.scheme or not (parsed.netloc or parsed.path):
+    if not parsed.scheme:
         return f"expected a URL with a scheme, got {value!r}"
     if parsed.scheme in {"http", "https"} and not parsed.netloc:
         return f"expected a URL with a host, got {value!r}"
+    if not (parsed.netloc or parsed.path):
+        return f"expected a URL with a host or path, got {value!r}"
     schemes = opts.get("schemes")
     if schemes and parsed.scheme.lower() not in {s.lower() for s in schemes}:
         allowed = ", ".join(schemes)
