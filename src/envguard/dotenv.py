@@ -10,12 +10,43 @@ Supported syntax:
 
 from __future__ import annotations
 
+import os
 import re
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 
 _KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.\-]*$")
 _ESCAPES = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "\\": "\\", "$": "$"}
+_DOLLAR_MARK = "\x00"
+_REF_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
+
+
+def _interpolate(
+    value: str, known: dict[str, str], environ: Mapping[str, str], missing: list[str]
+) -> str:
+    """Expand ``${VAR}`` and ``${VAR:-default}`` references.
+
+    Variables defined earlier in the file win over the process environment.
+    Unresolved names without a default expand to an empty string and are
+    appended to ``missing``.
+    """
+
+    def replace(match: re.Match[str]) -> str:
+        name, default = match.group(1), match.group(2)
+        if name in known:
+            found = known[name]
+        elif name in environ:
+            found = environ[name]
+        else:
+            found = ""
+        if found == "" and default is not None:
+            return default
+        if found == "" and name not in known and name not in environ:
+            missing.append(name)
+        return found
+
+    return _REF_RE.sub(replace, value).replace(_DOLLAR_MARK, "$")
 
 
 class DotenvError(ValueError):
@@ -43,6 +74,8 @@ class EnvFile:
 
     entries: list[Entry]
     path: str | None = None
+    unresolved: dict[str, list[str]] = field(default_factory=dict)
+    """Keys whose values referenced undefined ``${VAR}`` names, mapped to those names."""
 
     def as_dict(self) -> dict[str, str]:
         """Return the values as a dict; later duplicates win, like most loaders."""
@@ -80,7 +113,8 @@ def _parse_double_quoted(text: str, start: int, line: int, path: str | None) -> 
         ch = text[i]
         if ch == "\\" and i + 1 < len(text):
             nxt = text[i + 1]
-            out.append(_ESCAPES.get(nxt, "\\" + nxt))
+            # An escaped dollar must survive interpolation, so mark it for now.
+            out.append(_DOLLAR_MARK if nxt == "$" else _ESCAPES.get(nxt, "\\" + nxt))
             i += 2
             continue
         if ch == '"':
@@ -90,12 +124,38 @@ def _parse_double_quoted(text: str, start: int, line: int, path: str | None) -> 
     raise DotenvError("unterminated double-quoted value", line, path)
 
 
-def parse(text: str, path: str | None = None) -> EnvFile:
-    """Parse ``.env`` text into an :class:`EnvFile`."""
+def parse(
+    text: str,
+    path: str | None = None,
+    *,
+    interpolate: bool = True,
+    environ: Mapping[str, str] | None = None,
+) -> EnvFile:
+    """Parse ``.env`` text into an :class:`EnvFile`.
+
+    With ``interpolate`` (the default), ``${VAR}`` and ``${VAR:-default}`` in unquoted
+    and double-quoted values are expanded from earlier keys, then from ``environ``
+    (default: ``os.environ``). Single-quoted values are always literal.
+    """
     entries: list[Entry] = []
+    known: dict[str, str] = {}
+    unresolved: dict[str, list[str]] = {}
+    env = os.environ if environ is None else environ
+
+    def add(key: str, value: str, line: int, expand: bool) -> None:
+        if expand and interpolate:
+            missing: list[str] = []
+            value = _interpolate(value, known, env, missing)
+            if missing:
+                unresolved[key] = missing
+        else:
+            value = value.replace(_DOLLAR_MARK, "$")
+        known[key] = value
+        entries.append(Entry(key, value, line))
+
     # Normalise newlines so offsets and line numbers are consistent.
     text = text.replace("\r\n", "\n").replace("\r", "\n")
-    if text.startswith("﻿"):
+    if text.startswith("\ufeff"):
         text = text[1:]
 
     pos = 0
@@ -140,7 +200,7 @@ def parse(text: str, path: str | None = None) -> EnvFile:
             line_no += text.count("\n", pos, tail_end)
             pos = tail_end + 1
             line_no += 1
-            entries.append(Entry(key, value, start_line))
+            add(key, value, start_line, expand=True)
             continue
 
         if rest.startswith("'"):
@@ -148,21 +208,23 @@ def parse(text: str, path: str | None = None) -> EnvFile:
             if close == -1:
                 raise DotenvError("unterminated single-quoted value", start_line, path)
             value = rest[1:close]
+            expand = False
             tail = rest[close + 1 :].strip()
             if tail and not tail.startswith("#"):
                 raise DotenvError(f"unexpected text after quoted value: {tail!r}", start_line, path)
         else:
             # Unquoted: a '#' preceded by whitespace starts a comment.
             value = re.split(r"\s+#", rest, maxsplit=1)[0].strip()
+            expand = True
 
-        entries.append(Entry(key, value, start_line))
+        add(key, value, start_line, expand)
         pos = end + 1
         line_no += 1
 
-    return EnvFile(entries, path)
+    return EnvFile(entries, path, unresolved)
 
 
-def load(path: str | Path) -> EnvFile:
+def load(path: str | Path, *, interpolate: bool = True) -> EnvFile:
     """Read and parse a ``.env`` file from disk."""
     p = Path(path)
-    return parse(p.read_text(encoding="utf-8"), str(p))
+    return parse(p.read_text(encoding="utf-8"), str(p), interpolate=interpolate)
