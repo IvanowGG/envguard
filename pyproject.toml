@@ -31,9 +31,9 @@ dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6"]
 envguard = "envguard.cli:app"
 
 [project.urls]
-Homepage = "https://github.com/OWNER/envguard"
-Issues = "https://github.com/OWNER/envguard/issues"
-Changelog = "https://github.com/OWNER/envguard/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/IvanowGG/envguard"
+Issues = "https://github.com/IvanowGG/envguard/issues"
+Changelog = "https://github.com/IvanowGG/envguard/blob/main/CHANGELOG.md"
 
 [tool.hatch.version]
 path = "src/envguard/__init__.py"

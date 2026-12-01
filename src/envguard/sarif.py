@@ -9,7 +9,7 @@ from envguard import __version__
 from envguard.checker import Level, Report
 
 SCHEMA_URI = "https://json.schemastore.org/sarif-2.1.0.json"
-INFO_URI = "https://github.com/OWNER/envguard"
+INFO_URI = "https://github.com/IvanowGG/envguard"
 
 RULES: dict[str, str] = {
     "missing": "A required variable is not defined.",

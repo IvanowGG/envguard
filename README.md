@@ -4,8 +4,8 @@
 
 **Validate `.env` files against a typed schema, so wrong or missing config fails early instead of at runtime.**
 
-[![CI](https://github.com/OWNER/envguard/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/envguard/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/OWNER/envguard)](https://github.com/OWNER/envguard/releases)
+[![CI](https://github.com/IvanowGG/envguard/actions/workflows/ci.yml/badge.svg)](https://github.com/IvanowGG/envguard/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/IvanowGG/envguard)](https://github.com/IvanowGG/envguard/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Typer](https://img.shields.io/badge/CLI-Typer%20%2B%20Rich-009485)
@@ -40,7 +40,7 @@ about to be committed, and keeps `.env` and `.env.example` in sync.
 ## Quick start
 
 ```bash
-pipx install git+https://github.com/OWNER/envguard.git
+pipx install git+https://github.com/IvanowGG/envguard.git
 envguard init .env            # infer env.schema.toml from your current .env, then tighten it
 envguard check                # validate .env against env.schema.toml (exit 1 on failure)
 ```
@@ -50,11 +50,11 @@ envguard check                # validate .env against env.schema.toml (exit 1 on
 With [pipx](https://pipx.pypa.io) (recommended for CLIs):
 
 ```bash
-pipx install git+https://github.com/OWNER/envguard.git
+pipx install git+https://github.com/IvanowGG/envguard.git
 ```
 
 From a release wheel (download `envguard-<version>-py3-none-any.whl` from the
-[releases page](https://github.com/OWNER/envguard/releases)):
+[releases page](https://github.com/IvanowGG/envguard/releases)):
 
 ```bash
 pipx install ./envguard-1.2.0-py3-none-any.whl
@@ -63,7 +63,7 @@ pipx install ./envguard-1.2.0-py3-none-any.whl
 From source:
 
 ```bash
-git clone https://github.com/OWNER/envguard.git
+git clone https://github.com/IvanowGG/envguard.git
 cd envguard
 python -m pip install .
 ```
@@ -280,7 +280,7 @@ jobs:
       security-events: write        # only needed for the SARIF upload
     steps:
       - uses: actions/checkout@v5
-      - uses: OWNER/envguard@v1.2.0
+      - uses: IvanowGG/envguard@v1.2.0
         with:
           env-file: .env.example     # default
           schema: env.schema.toml    # default
@@ -299,7 +299,7 @@ SARIF 2.1.0 and appear as code scanning alerts on the exact `.env` line.
 
 ```yaml
 repos:
-  - repo: https://github.com/OWNER/envguard
+  - repo: https://github.com/IvanowGG/envguard
     rev: v1.2.0
     hooks:
       - id: envguard-scan            # block committing env files with real secrets
