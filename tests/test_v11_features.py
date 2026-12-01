@@ -88,3 +88,15 @@ def test_required_if_triggers_only_when_condition_matches():
     assert "because TLS=true" in report.errors[0].message
 
     assert check(parse("APP_ENV=development\nTLS=off\n"), SCHEMA).ok()
+
+
+def test_example_documents_list_and_required_if():
+    from envguard.example import render_example
+
+    schema = parse_schema(
+        '[vars.HOSTS]\ntype = "list"\nitem_type = "url"\nseparator = ";"\n'
+        '[vars.DSN]\nrequired = false\nrequired_if = { APP_ENV = "production" }\n'
+    )
+    text = render_example(schema)
+    assert "# (list of url separated by ';', required)" in text
+    assert "# (str, required if APP_ENV=production)" in text

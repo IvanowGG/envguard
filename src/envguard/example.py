@@ -45,6 +45,10 @@ def _placeholder(spec: VarSpec) -> str:
 
 def _describe(spec: VarSpec) -> str:
     parts = [spec.type]
+    if spec.type == "list":
+        item = spec.options.get("item_type", "str")
+        sep = spec.options.get("separator", ",")
+        parts[0] = f"list of {item} separated by {sep!r}"
     if spec.type == "enum":
         parts.append("one of: " + ", ".join(map(str, spec.options["choices"])))
     if "min" in spec.options or "max" in spec.options:
@@ -55,7 +59,13 @@ def _describe(spec: VarSpec) -> str:
         parts.append("schemes: " + ", ".join(spec.options["schemes"]))
     if spec.type == "regex":
         parts.append(f"pattern: {spec.options['pattern']}")
-    parts.append("required" if spec.required else "optional")
+    if spec.required:
+        parts.append("required")
+    elif spec.required_if:
+        cond = " and ".join(f"{k}={v}" for k, v in spec.required_if.items())
+        parts.append(f"required if {cond}")
+    else:
+        parts.append("optional")
     if spec.secret:
         parts.append("secret, never commit a real value")
     return ", ".join(parts)
