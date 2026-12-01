@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-01
+
+### Added
+
+- `list` type with `item_type`, `separator`, `min_items` and `max_items`; item options such as
+  `choices`, `min`/`max`, `schemes` or `pattern` are applied to every item.
+- `required_if = { VAR = "value" }` makes a variable required only when other variables match
+  (booleans compare by meaning, so `yes` matches `true`).
+- `${VAR}` and `${VAR:-default}` interpolation in unquoted and double-quoted values, resolved from
+  earlier keys and then the process environment; `\$` escapes a dollar sign.
+- `undefined-ref` warnings for references to undefined variables, and `check --no-interpolate`.
+- `envguard example` documents list types and `required_if` conditions.
+
 ## [1.0.0] - 2026-12-01
 
 ### Added
@@ -26,5 +39,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - pre-commit hooks `envguard-scan` and `envguard-check-example`.
 - CI on Linux, Windows and macOS for Python 3.11 to 3.14, and a tag-triggered release workflow.
 
-[Unreleased]: https://github.com/OWNER/envguard/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/OWNER/envguard/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/OWNER/envguard/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/OWNER/envguard/releases/tag/v1.0.0
