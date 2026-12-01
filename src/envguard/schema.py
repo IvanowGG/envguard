@@ -28,9 +28,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from envguard.validators import TYPE_NAMES
+from envguard.validators import SCALAR_TYPES, TYPE_NAMES
 
-_COMMON_KEYS = {"type", "required", "default", "description", "secret", "min_length", "max_length"}
+_COMMON_KEYS = {
+    "type",
+    "required",
+    "required_if",
+    "default",
+    "description",
+    "secret",
+    "min_length",
+    "max_length",
+}
 _TYPE_KEYS: dict[str, set[str]] = {
     "str": set(),
     "int": {"min", "max"},
@@ -42,6 +51,10 @@ _TYPE_KEYS: dict[str, set[str]] = {
     "regex": {"pattern"},
     "port": set(),
 }
+# A list accepts its own options plus any option of its item type.
+_TYPE_KEYS["list"] = {"separator", "item_type", "min_items", "max_items"} | set().union(
+    *_TYPE_KEYS.values()
+)
 
 
 class SchemaError(ValueError):
@@ -59,6 +72,8 @@ class VarSpec:
     description: str = ""
     secret: bool = False
     options: dict[str, Any] = field(default_factory=dict)
+    required_if: dict[str, str] = field(default_factory=dict)
+    """Variable becomes required when every listed variable has the given value."""
 
 
 @dataclass(slots=True)
@@ -88,11 +103,20 @@ def _spec_from_table(name: str, table: dict[str, Any]) -> VarSpec:
     if unknown:
         raise SchemaError(f"vars.{name}: unknown option(s) for type {type_name!r}: {unknown}")
 
-    if type_name == "enum":
+    item_type = table.get("item_type", "str") if type_name == "list" else type_name
+    if type_name == "list" and item_type not in SCALAR_TYPES:
+        raise SchemaError(
+            f"vars.{name}: invalid item_type {item_type!r} "
+            f"(expected one of {', '.join(SCALAR_TYPES)})"
+        )
+    if type_name == "list" and not isinstance(table.get("separator", ","), str):
+        raise SchemaError(f"vars.{name}: separator must be a string")
+
+    if item_type == "enum":
         choices = table.get("choices")
         if not isinstance(choices, list) or not choices:
             raise SchemaError(f"vars.{name}: enum needs a non-empty 'choices' list")
-    if type_name == "regex":
+    if item_type == "regex":
         pattern = table.get("pattern")
         if not isinstance(pattern, str):
             raise SchemaError(f"vars.{name}: regex needs a 'pattern' string")
@@ -100,6 +124,14 @@ def _spec_from_table(name: str, table: dict[str, Any]) -> VarSpec:
             re.compile(pattern)
         except re.error as exc:
             raise SchemaError(f"vars.{name}: invalid regex {pattern!r}: {exc}") from exc
+
+    required_if = table.get("required_if", {})
+    if not isinstance(required_if, dict) or not all(
+        isinstance(v, str | bool | int) for v in required_if.values()
+    ):
+        raise SchemaError(
+            f'vars.{name}.required_if: expected a table like {{ APP_ENV = "production" }}'
+        )
 
     for key in ("required", "secret", "case_sensitive"):
         if key in table and not isinstance(table[key], bool):
@@ -119,8 +151,15 @@ def _spec_from_table(name: str, table: dict[str, Any]) -> VarSpec:
         default=table.get("default"),
         description=str(table.get("description", "")),
         secret=table.get("secret", False),
+        required_if={k: _as_env_string(v) for k, v in required_if.items()},
         options=options,
     )
+
+
+def _as_env_string(value: object) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
 
 
 def parse_schema(text: str, path: str | None = None) -> Schema:

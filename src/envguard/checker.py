@@ -7,8 +7,8 @@ from enum import StrEnum
 
 from envguard import secrets
 from envguard.dotenv import EnvFile
-from envguard.schema import Schema
-from envguard.validators import validate
+from envguard.schema import Schema, VarSpec
+from envguard.validators import FALSE_VALUES, TRUE_VALUES, validate
 
 
 class Level(StrEnum):
@@ -78,19 +78,27 @@ def check(env: EnvFile, schema: Schema, *, scan_secrets: bool = True) -> Report:
 
     for name, spec in schema.vars.items():
         line = env.line_of(name)
+        trigger = _required_trigger(spec, values)
+        required = spec.required or trigger is not None
+        because = f" because {trigger}" if trigger else ""
         if name not in values:
-            if spec.required:
+            if required:
                 hint = f" ({spec.description})" if spec.description else ""
                 report.issues.append(
-                    Issue(Level.ERROR, "missing", name, f"required variable is missing{hint}")
+                    Issue(
+                        Level.ERROR,
+                        "missing",
+                        name,
+                        f"required variable is missing{because}{hint}",
+                    )
                 )
             continue
 
         report.checked += 1
         value = values[name]
-        if value == "" and spec.required:
+        if value == "" and required:
             report.issues.append(
-                Issue(Level.ERROR, "empty", name, "required variable is empty", line)
+                Issue(Level.ERROR, "empty", name, f"required variable is empty{because}", line)
             )
             continue
         if value == "":
@@ -116,6 +124,25 @@ def check(env: EnvFile, schema: Schema, *, scan_secrets: bool = True) -> Report:
 
     report.issues.sort(key=lambda i: (i.line is None, i.line or 0, i.key))
     return report
+
+
+def _normalise(value: str) -> str:
+    v = value.strip().lower()
+    if v in TRUE_VALUES:
+        return "true"
+    if v in FALSE_VALUES:
+        return "false"
+    return value.strip()
+
+
+def _required_trigger(spec: VarSpec, values: dict[str, str]) -> str | None:
+    """Describe why a conditionally required variable is required, or return None."""
+    if spec.required or not spec.required_if:
+        return None
+    for other, expected in spec.required_if.items():
+        if other not in values or _normalise(values[other]) != _normalise(expected):
+            return None
+    return " and ".join(f"{k}={v}" for k, v in spec.required_if.items())
 
 
 def scan(env: EnvFile, schema: Schema | None = None) -> list[Issue]:

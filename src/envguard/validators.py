@@ -112,6 +112,37 @@ def validate_regex(value: str, opts: Mapping[str, Any]) -> str | None:
     return f"does not match pattern {pattern!r}"
 
 
+def validate_list(value: str, opts: Mapping[str, Any]) -> str | None:
+    """A separated list whose items are validated as ``item_type`` (default ``str``).
+
+    Item-level options (``choices``, ``min``/``max``, ``schemes``, ``pattern`` ...)
+    are passed through to the item validator.
+    """
+    separator = opts.get("separator", ",")
+    items = [item.strip() for item in value.split(separator)]
+    if items == [""]:
+        items = []
+    if any(item == "" for item in items):
+        return f"list contains an empty item (separator {separator!r})"
+    min_items = opts.get("min_items")
+    max_items = opts.get("max_items")
+    if min_items is not None and len(items) < min_items:
+        return f"must have at least {min_items} item(s) (got {len(items)})"
+    if max_items is not None and len(items) > max_items:
+        return f"must have at most {max_items} item(s) (got {len(items)})"
+    item_type = opts.get("item_type", "str")
+    item_opts = {k: v for k, v in opts.items() if k not in _LIST_ONLY_KEYS}
+    for index, item in enumerate(items, start=1):
+        reason = VALIDATORS[item_type](item, item_opts)
+        if reason:
+            return f"item {index} ({item!r}): {reason}"
+    return None
+
+
+_LIST_ONLY_KEYS = frozenset(
+    {"separator", "item_type", "min_items", "max_items", "min_length", "max_length"}
+)
+
 VALIDATORS: dict[str, Validator] = {
     "str": validate_str,
     "int": validate_int,
@@ -122,9 +153,11 @@ VALIDATORS: dict[str, Validator] = {
     "enum": validate_enum,
     "regex": validate_regex,
     "port": validate_port,
+    "list": validate_list,
 }
 
 TYPE_NAMES = tuple(VALIDATORS)
+SCALAR_TYPES = tuple(t for t in VALIDATORS if t != "list")
 
 
 def validate(type_name: str, value: str, opts: Mapping[str, Any]) -> str | None:
