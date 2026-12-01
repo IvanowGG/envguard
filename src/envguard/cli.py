@@ -18,6 +18,7 @@ from envguard.dotenv import DotenvError, Entry, EnvFile, load
 from envguard.example import render_example
 from envguard.infer import generate_schema
 from envguard.output import render_diff, render_report, render_scan
+from envguard.sarif import to_sarif
 from envguard.schema import Schema, SchemaError, load_schema
 
 # Exit codes
@@ -125,6 +126,10 @@ def check_cmd(
         bool, typer.Option("--no-interpolate", help="Do not expand ${VAR} references.")
     ] = False,
     as_json: JsonOpt = False,
+    sarif: Annotated[
+        Path | None,
+        typer.Option("--sarif", help="Also write findings as SARIF 2.1.0 (for code scanning)."),
+    ] = None,
 ) -> None:
     """Validate an env file against a schema. Exits 1 when validation fails."""
     schema = _load_schema(schema_path)
@@ -134,6 +139,8 @@ def check_cmd(
         env = EnvFile([e for e in env.entries if e.key in schema], env.path)
 
     report = check(env, schema, scan_secrets=not no_secrets and not os_env)
+    if sarif is not None:
+        sarif.write_text(json.dumps(to_sarif([report]), indent=2) + "\n", encoding="utf-8")
     if as_json:
         _emit_json(report.to_dict(strict))
     else:
